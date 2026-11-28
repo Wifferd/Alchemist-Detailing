@@ -25,7 +25,7 @@
   let W = 0, H = 0, dpr = 1, spots = [], on = false, raf = 0, last = 0, burst = 0, heat = 0, carry = 0, hover = false;
   const specks = [];
   const MAX = 150;
-  let rgb = [253, 221, 151], light = false;
+  let rgb = [248, 188, 48], light = false;
 
   // one soft dot, drawn once and scaled for every speck
   const dot = document.createElement('canvas'); dot.width = dot.height = 32;

@@ -313,3 +313,27 @@ make the ghostly letters have more presence."
 
 **Live (Nov 28, on the owner's "Push").** Section 18 is live: main `6278c81` to `bb828bb` (site only). Live `dpl_7KT2q16UeRRwuYBnuPw6qzoLbUQP`, test
 `dpl_46k7mGCN7k4w47RxwPMXzMRsWjB7`. Rollback: promote live `dpl_F1Bhu2vwKYx2CruHx2LYrp3P1k21` and test `dpl_DMWC4RbsCAZX8qErmrVYxAdADR1C` (both `8bedfdc`).
+
+## 19. Solid, heavily saturated gold (Nov 28, on the branch, NOT live)
+
+The owner, with a photo of liquid gold: "Make all the gold solid color with no white fade and make the gold heavily saturated like
+this photo. Use the photo as a liquid gold reference."
+
+- **Reference.** The photo's gold is hue 35 to 40 degrees at 80 to 95% saturation (its saturated mid-tones are about #b2770e to #c98a10,
+  the bright ones about #e8a21a); only its small specular glints go pale.
+- **One gold.** The ramp in `alchemist.css` is one saturated amber, hue 40, no tint that fades toward white:
+  `--au-500` / `--gold` #f2a60e (10.2:1 on black, ink on it 9.7:1), `--au-900` #9a5e06, `--au-700` #c78206, `--au-600` #e0940b,
+  `--au-300` #f5b222, `--au-200` / `--gold-hi` #f8bc30, `--au-100` #fac745, `--au-50` #fcd25c. The channels (`--gold-rgb` 242, 166, 14;
+  `--gold-hi-rgb`; `--gold-pale-rgb`) and every "warm white" token (rim, sheen, foil, glare, review amber, the foot, the bands) are
+  gold now. The cream theme's gold is the same hue, deeper for contrast (`--gold` #a66400, ink `--studio-gold-ink` #8a5200, 4.8:1 on the floor).
+- **Solid.** `--gold-grad`, `--gold-text` and `--gold-base` are flat fills; the gold Services and Standard words, the wordmark (dark
+  and cream), the buttons, the tiles and the AD marks are one colour. The streak on Book Now (`--gold-glare`) is gone; the
+  light that crosses letters (`--au-glint`) is a saturated light gold. The Services header's own gold-text override is solid too.
+- **Pictures.** `img/mono-metallic.webp` (the hero monogram, also a mask on the Standard and the cert) is recoloured to the one gold with
+  at most 14% shade (original kept in git history); the small marks' SVG gradients (`#adGold`, `#ringGrad`, and the cream theme's
+  stops) are single colour. The hero light and the foam's gold constants (`hero-gl.js`, `foam.js`: GOLD, GOLD_HI, CORE, AMBER) are
+  the same amber, so the light bar reads as amber, not cream.
+- **Not changed.** The social image `og.jpg`, the app icons and favicons, `brand/` sources and the photos are still the old
+  metallic gold: they are pictures, and wait for the owner to say whether they should follow. The studio's white light in the cream theme is
+  not gold and stays.
+- Checked at 1280 x 800, dark and cream: Home, the Standard, Services, Booking; no page errors. Not on a real iPhone.

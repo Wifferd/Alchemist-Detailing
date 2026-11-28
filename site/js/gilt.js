@@ -42,7 +42,7 @@
   // [selector, how likely it is to drip, needs its light to have settled]
   const SRC = [['.statement em', 3, true], ['.script', 2, false], ['h2.eyebrow', 1.2, false]];
 
-  const rgbOf = (v) => { const m = (v || '').match(/[\d.]+/g); return m && m.length >= 3 ? m.slice(0, 3).map(Number) : [245, 186, 76]; };
+  const rgbOf = (v) => { const m = (v || '').match(/[\d.]+/g); return m && m.length >= 3 ? m.slice(0, 3).map(Number) : [242, 166, 14]; };
 
   // The lowest points of a letter's ink, measured from a drawing of it in the same font (cached): its pen position and
   // baseline are the origin, so a point is { dx, dy, sw } (the stroke's width there). Scale 2 for a finer edge.

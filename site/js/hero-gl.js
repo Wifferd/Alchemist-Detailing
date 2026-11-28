@@ -82,11 +82,11 @@ float noise(vec2 p){
   return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++){ s += a*noise(p); p = p*2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }
-// The brand's gold (--au-500 #f5ba4c, --au-200 #fddd97), the light's warm core (--au-100 #fff6dc) and its deep amber falloff.
-const vec3 GOLD = vec3(0.961, 0.729, 0.298);
-const vec3 GOLD_HI = vec3(0.992, 0.867, 0.592);
-const vec3 CORE = vec3(1.0, 0.965, 0.863);
-const vec3 AMBER = vec3(0.60, 0.40, 0.10);
+// The brand's gold, one saturated amber (--au-500 #f2a60e, --au-200 #f8bc30), the light's core (--au-100 #fac745, still gold: no white) and its deep amber falloff.
+const vec3 GOLD = vec3(0.949, 0.625, 0.03);
+const vec3 GOLD_HI = vec3(0.973, 0.70, 0.12);
+const vec3 CORE = vec3(0.975, 0.64, 0.07);
+const vec3 AMBER = vec3(0.62, 0.36, 0.03);
 const vec3 COOL = vec3(0.80, 0.82, 0.86);
 // One light for the whole site: a studio light bar reflected across the 118deg axis (the numbers come
 // from the script's LD, DRIFT and CURVE). It glides across the paint and back (a pass takes about 10 s),
