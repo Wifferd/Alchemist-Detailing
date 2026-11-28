@@ -114,7 +114,7 @@
   }
 
   function spawn() {
-    if (drips.filter((d) => !d.wave).length >= 6) return;
+    if (drips.filter((d) => !d.wave).length >= 16) return;
     const A = anchors();
     if (!A.length) return;
     let total = 0; A.forEach((a) => { total += a.w; });
@@ -125,10 +125,10 @@
     for (const d of drips) if (Math.abs(d.x - x) < a.fs * 0.5 && Math.abs(d.y0 - y0) < 4) return;   // not two from one spot
     const room = Math.max(10, a.nextTop - y0 - 4);
     const sw = clamp(pt.sw, 2.0, a.fs * 0.16);
-    const fall = Math.random() < 0.6;
+    const fall = Math.random() < 0.85;
     const Lmax = Math.min(room * (fall ? 0.5 : 0.62), a.fs * (0.55 + Math.random() * 0.8));
     drips.push({ x, y0, color: a.color, sw, room, fall, Lmax, rb: Math.min(a.fs * 0.17, sw * (1.0 + Math.random() * 0.45) + 0.9),
-      tSwell: 0.8 + Math.random() * 0.7, tStretch: 1.5 + Math.random() * 1.6, t: 0, ph: 0, vy: 0, by: 0, fell: 0, stub: 0, hold: 0.5 + Math.random() * 0.5 });
+      tSwell: 0.6 + Math.random() * 0.6, tStretch: 1.1 + Math.random() * 1.3, t: 0, ph: 0, vy: 0, by: 0, fell: 0, stub: 0, hold: 0.5 + Math.random() * 0.5 });
   }
 
   // The entrance: once, each gold letter in reading order lets a short drip swell from its own foot and draws it back in,
@@ -181,7 +181,7 @@
     const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
     last = now;
     wait -= dt;
-    if (wait <= 0) { if (!waved) { if (!waveSpawn()) wait = 0.4; else wait = 3.2; } else { spawn(); wait = 0.7 + Math.random() * 1.3; } }
+    if (wait <= 0) { if (!waved) { if (!waveSpawn()) wait = 0.4; else wait = 3.2; } else { spawn(); wait = 0.18 + Math.random() * 0.5; } }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (drips.length) { ctx.shadowColor = rgba(drips[0].color, 0.45); ctx.shadowBlur = 6; }   // lit as the letters are
@@ -219,7 +219,7 @@
         // the bulb falls (stretching, with a short tail as it speeds up) a short way and is gone before the next line;
         // what stayed behind draws back into the letter
         d.vy += 900 * dt; d.by += d.vy * dt; d.fell += d.vy * dt; d.stubT += dt;
-        const lim = Math.max(14, Math.min(d.room * 0.55, 52)), a = clamp(1 - (d.fell - lim * 0.6) / (lim * 0.5), 0, 1);
+        const lim = Math.max(26, Math.min(d.room * 0.9, 90)), a = clamp(1 - (d.fell - lim * 0.6) / (lim * 0.5), 0, 1);
         if (d.stubT < 0.4) {
           const k = 1 - ease(d.stubT / 0.4), sl = d.stubL * k;
           if (sl > 0.6) drop(d, d.y0 - 1, d.sw * 1.8, d.sw * 0.8, d.y0 + sl, d.sw * (0.55 + 0.25 * k), 0.9, 1);

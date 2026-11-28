@@ -337,3 +337,22 @@ this photo. Use the photo as a liquid gold reference."
   metallic gold: they are pictures, and wait for the owner to say whether they should follow. The studio's white light in the cream theme is
   not gold and stays.
 - Checked at 1280 x 800, dark and cream: Home, the Standard, Services, Booking; no page errors. Not on a real iPhone.
+
+## 20. Glass drops that run forever, and endless gold drips (Nov 28, on the branch, NOT live)
+
+The owner (three raindrop photos, and his phone's screenshot of the hero): "fix the water droplets, make the gold falling off the text
+infinite, use the rain drops I sent as reference for the main page, make an animation of water beading and flowing down into nowhere,
+make a mock run and then work on it until it's beautiful."
+
+- **Why they looked wrong** (his screenshot): near-perfect circles with a thin even ring, like soap bubbles. The photos show uneven,
+  stretched, tilted drops, a dark rim with a bright edge on the light's side, a pin of light, and long thin trails.
+- **`hero-gl.js`.** Every drop is stretched along its own axis (to about 1.4:1), has an uneven edge (a little noise on the radius) and
+  keeps its sag; the lens shading has a crisp pin of light and a brighter crescent on the bar's side, and the light gathered into a soft
+  spot on the far side inside; the interior is a little darker. The cool panel beside the light bar is nearly gone (it turned the amber
+  olive). **New layer 5, the running drops**: each bead up from nothing, sits, breaks free and runs down gathering pace with a wet line
+  behind it, thins out and is gone off the bottom of its run, then begins again: no end. `flow` default `[2.4, 1, .12]` (it was
+  `[.4, .12, .08]` and off on phones); the search reaches three cells up for them (`JMAX 3` only with `FLOW`).
+- **`gilt.js`.** Endless: up to 16 drips at a time (was 6), a new one every 0.2 to 0.7 s (was 0.7 to 2 s), 85% fall (was 60%) and
+  fall farther before they fade.
+- Mock runs (`tools/qa/anim/`): zoomed crops of the hero at 1280 x 800 and 390 x 844, a series over time, the Standard close up. Checked the
+  shapes, the highlights and the trails against the photos; not on a real iPhone, and not at full frame rate (software GL).

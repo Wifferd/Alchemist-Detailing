@@ -1,0 +1,21 @@
+const { chromium } = require('playwright');
+const OUT = '/tmp/claude-0/-workspace/3860590c-58ca-5e93-8323-d7af9dbc2d8e/scratchpad/shots/';
+(async () => {
+  const theme = process.env.THEME || 'dark';
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  if (theme === 'light') await page.addInitScript(() => { try { localStorage.setItem('ad-theme', 'light'); } catch (e) {} });
+  await page.goto('http://localhost:8080/?project=test#home', { waitUntil: 'load' });
+  await page.waitForTimeout(6500);
+  await page.screenshot({ path: OUT + 'gold-' + theme + '-1-hero.png' });
+  const top = await page.evaluate(() => document.getElementById('standard').getBoundingClientRect().top + scrollY);
+  await page.mouse.wheel(0, 40); await page.waitForTimeout(500);
+  await page.evaluate((y) => window.scrollTo(0, y - 60), top); await page.waitForTimeout(6000);
+  await page.screenshot({ path: OUT + 'gold-' + theme + '-2-standard.png' });
+  await page.goto('http://localhost:8080/?project=test#services', { waitUntil: 'load' }); await page.waitForTimeout(5000);
+  await page.screenshot({ path: OUT + 'gold-' + theme + '-3-services.png' });
+  await page.goto('http://localhost:8080/?project=test#book', { waitUntil: 'load' }); await page.waitForTimeout(4000);
+  await page.screenshot({ path: OUT + 'gold-' + theme + '-4-book.png' });
+  console.log(errs.join('|') || 'no page errors'); await browser.close();
+})();

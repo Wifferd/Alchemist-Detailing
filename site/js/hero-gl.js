@@ -136,7 +136,7 @@ vec3 envAt(float d, float sharp){
   vec3 c = base + bar*uIntro;
   // a second, cooler reflection beside the bar: the soft edge of a panel, a wide gaussian with no edge
   float d2 = d + 0.52;
-  c += COOL*exp(-d2*d2*40.0)*0.08*(1.0 - uStudio)*uIntro;
+  c += COOL*exp(-d2*d2*40.0)*0.015*(1.0 - uStudio)*uIntro;   // (the cool panel beside the bar is nearly gone: it turned the amber olive)
   return c;
 }
 vec3 env(vec2 q, float t, float sharp){ return envAt(lightD(q, t), sharp); }
@@ -159,14 +159,18 @@ vec3 envFast(vec2 q, float t, float sharp){ return envAt(dot(q, LD) - lightPos(t
 #ifdef ROLL
 #define JMAX 2
 #else
+#ifdef FLOW
+#define JMAX 3
+#else
 #define JMAX 1
+#endif
 #endif
 float beads(vec2 g, float density, float rmin, float rmax, float sag, float runs, vec4 clr, float hole, vec4 flow, out vec2 o, out float rr, out float tt, out float fa){
   vec2 id = floor(g);
   float best = 9.0;
   o = vec2(0.0); rr = 0.0; fa = 1.0;
   for (int j = -1; j <= JMAX; j++){
-    if (j == 2 && flow.x < 0.45) break;       // only a bead that travels further is found from two cells below its own
+    if (j >= 2 && float(j) > flow.x + 0.45) break;     // only a bead that travels further is found from the cells further below its own
     for (int i = -1; i <= 1; i++){
       vec2 cid = id + vec2(float(i), float(j));
       vec2 c = cid + 0.2 + hash22(cid*1.37 + 3.1)*0.6;
@@ -183,7 +187,7 @@ float beads(vec2 g, float density, float rmin, float rmax, float sag, float runs
         if (r < 1e-3) continue;
       }
 #endif
-      float f = 1.0;
+      float f = 1.0, tl = 0.0, go = 0.0;
 #if defined(FLOW) || defined(ROLL)
       if (hv < density*kept*flow.y){
         float h = fract(rh*9.71);
@@ -191,17 +195,37 @@ float beads(vec2 g, float density, float rmin, float rmax, float sag, float runs
         float ph = clamp(flow.w*1.5 - h*0.5, 0.0, 1.0);
         c.y -= flow.x*ph*ph;                  // breaks free, then gathers pace
 #else
+        // the life of a running drop, over and over: it beads up from nothing (0 to .30), sits and grows heavy
+        // (to .46), breaks free and runs down gathering pace, thinning and leaving a wet line behind it, and is gone
+        // off the bottom of its run (.84 to 1): nothing ever reaches the end of it
         float ph = fract(uTime*flow.z*(0.75 + 0.5*h) + h);
-        c.y -= flow.x*smoothstep(0.1, 0.85, ph);
-        f = smoothstep(0.0, 0.1, ph)*(1.0 - smoothstep(0.86, 1.0, ph));
+        go = smoothstep(0.46, 1.0, ph);
+        tl = flow.x*go*go;
+        c.y -= tl;
+        r *= mix(0.04, 1.0, smoothstep(0.0, 0.30, ph))*(1.0 - 0.3*smoothstep(0.62, 1.0, ph))*(1.0 + 0.08*smoothstep(0.3, 0.46, ph));
+        f = 1.0 - smoothstep(0.84, 1.0, ph);
 #endif
       }
 #endif
-      vec2 dv = g - c;
-      dv.x *= 1.0 + (hash21(cid + 5.5) - 0.5)*0.24;
+      vec2 d0 = g - c;
+      // not a perfect circle: each drop is stretched along its own axis (a little, to about 1.4 : 1), draws longer
+      // as it runs, and has an uneven edge
+      vec2 dv = d0;
+      float ang0 = hash21(cid + 2.2)*6.2832, hb = hash21(cid + 3.3), el = 1.0 + 0.4*hb*hb;
+      vec2 ax = vec2(cos(ang0), sin(ang0)), ay = vec2(-ax.y, ax.x);
+      dv = ax*(dot(d0, ax)/el) + ay*(dot(d0, ay)*sqrt(el));
+      dv.y /= 1.0 + 0.5*go;
       if (dv.y < 0.0) dv.y /= 1.0 + sag;          // the lower half bulges with gravity
       float tn = length(dv)/r;
+      if (tn < 1.5) tn /= 1.0 + 0.2*(noise(dv/(length(dv) + 1e-5)*1.9 + cid*0.43) - 0.5);
       if (tn < best){ best = tn; rr = r; o = dv/r; fa = f; }
+      if (tl > 0.0){
+        // the wet line it leaves: a thin capsule from the drop up to where it let go
+        vec2 dr = vec2(d0.x, d0.y - clamp(d0.y, 0.0, tl));
+        float r2 = r*0.38;
+        float tn2 = length(dr)/r2;
+        if (tn2 < best){ best = tn2; rr = r2; o = dr/r2; fa = f*0.9; }
+      }
       if (runs > 0.0 && hash21(cid + 9.3) < 0.06){
         // a run: a thinner capsule from the centre down, with a rounded head
         float len = r*mix(0.6, 1.4, hash21(cid + 1.9));
@@ -230,14 +254,15 @@ vec3 layer(vec3 col, int k, vec2 q, float t, float blur, float sag, float d0, fl
   else if (k == 1){ sc = 46.0; dens = 0.42; rmin = 0.06; rmax = 0.12; }
   else if (k == 2){ sc = 27.0; dens = 0.46; rmin = 0.11; rmax = 0.26; }
   else if (k == 3){ sc = 14.0; dens = 0.36; rmin = 0.15; rmax = 0.32; }
-  else { sc = 8.5; dens = 0.26; rmin = 0.18; rmax = mix(0.30, 0.22, uStudio); }   // the largest drops: about 55px on a computer (they were 90), and few
+  else if (k == 4){ sc = 8.5; dens = 0.26; rmin = 0.18; rmax = mix(0.30, 0.22, uStudio); }   // the largest drops: about 55px on a computer (they were 90), and few
+  else { sc = 9.0; dens = 0.3; rmin = 0.15; rmax = mix(0.3, 0.22, uStudio); }                // the running drops (live hero only)
   // the two finest layers melt into the blur above and below the focus band
   float keep = k <= 1 ? 1.0 - smoothstep(0.45, 0.65, blur) : 1.0;
   if (keep <= 0.0) return col;
   vec2 o; float rr; float tn; float fa;
   vec4 clr = vec4(qc*sc + float(k)*17.3, vec2(0.7, 1.2)/(${glf(SPAN)}*zoom*sc));   // on screen: length((uv - .5)*vec2(asp*.7, 1.2))
   // on cream paint every drop shows, so the studio carries fewer of them and the wordmark keeps its room
-  float b = beads(q*sc + float(k)*17.3, dens*density*(1.0 - 0.4*uStudio), rmin, rmax, k == 0 ? 0.0 : sag, k >= 3 ? RUNS : 0.0, clr, hole, flow, o, rr, tn, fa);
+  float b = beads(q*sc + float(k)*17.3, dens*density*(1.0 - 0.4*uStudio), rmin, rmax, k == 0 ? 0.0 : sag, (k >= 3 && k < 5) ? RUNS : 0.0, clr, hole, flow, o, rr, tn, fa);
   if (b < 0.5) return col;
   float soft = 0.025 + blur*0.30*(k == 4 ? 1.0 : 0.7);
   float a = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, tn))*keep;
@@ -271,7 +296,7 @@ vec3 layer(vec3 col, int k, vec2 q, float t, float blur, float sag, float d0, fl
   // radii of paint in each direction), pulled a little toward the light: the half facing the bar
   // carries the bar's halo, the far half the darker paint
   vec2 qr = q + o*(rr/sc)*2.6 - away*0.12*rr;
-  vec3 c = envFast(qr, t, 0.6)*0.9*(1.0 - fres*0.85)*(1.0 + 0.05*uStudio);
+  vec3 c = envFast(qr, t, 0.6)*mix(0.72, 0.9, uStudio)*(1.0 - fres*0.85)*(1.0 + 0.05*uStudio);
   c = mix(c, col*0.95, 0.24);                          // water is clear: the paint shows through it
   // the meniscus: a dark band just inside the edge (on cream paint a thinner, lighter one)
   c *= 1.0 - mix(smoothstep(0.70, 0.97, tt)*0.58, smoothstep(0.82, 0.98, tt)*0.38, uStudio);
@@ -285,10 +310,18 @@ vec3 layer(vec3 col, int k, vec2 q, float t, float blur, float sag, float d0, fl
   // fresnel-bright rim, lit on the bar's side (on cream: bright on the bar's side, shaded opposite);
   // the cool panel in the far rim
   float rim = fres*(mix(0.25, 0.15, uStudio) + mix(0.75, 0.85, uStudio)*lightSide);
-  c += rimCol*rim*(0.35 + 0.75*near)*uIntro*(1.0 - uStudio*0.8);
+  c += rimCol*rim*(0.6 + 0.75*near)*uIntro*(1.0 - uStudio*0.8);
   c += vec3(1.0)*rim*0.16*uStudio*uIntro;
-  c += COOL*fres*(1.0 - lightSide)*0.06*(1.0 - uStudio)*uIntro;
+  c += COOL*fres*(1.0 - lightSide)*0.02*(1.0 - uStudio)*uIntro;
   c += CORE*spec*(1.0 + 1.2*uStudio);
+  // glass drops, as on a window (the owner's raindrop photos): a crisp pin of light on the bar's side, a brighter
+  // crescent along that edge, and the light gathered into a soft spot on the far side inside (the caustic)
+  vec2 hp = -away*0.52 + vec2(0.0, 0.06);
+  float inside = 1.0 - smoothstep(0.8, 1.0, tt);
+  c += GOLD_HI*exp(-dot(o - hp, o - hp)*30.0)*2.0*uIntro*(1.0 - blur*0.5)*inside*(1.0 - 0.5*uStudio);
+  vec2 cp2 = away*0.5;
+  c += GOLD*exp(-dot(o - cp2, o - cp2)*9.0)*0.34*lit*uIntro*inside*(1.0 - 0.6*uStudio);
+  c += rimCol*fres*lightSide*0.8*uIntro*(1.0 - uStudio*0.7);
   // on the paint around the drop: a soft contact shadow on the far side, and the bar's light
   // focused through the drop onto the paint just beyond it (a bright lens caustic on cream)
   float outside = step(1.0, tn);
@@ -313,9 +346,9 @@ vec3 paint(vec2 uv, float asp, float t, float density, float zoom, float hole){
   col += GOLD_HI*fl*body*(1.0 - blur)*uIntro*(1.0 - uStudio*0.7);
   float sag = 0.18*(1.0 - blur);
 #ifdef FLOW
-  for (int k = K0; k < 4; k++) col = layer(col, k, q, t, blur, sag, d0, density, zoom, hole, qc, vec4(0.0));
-  // the largest drops on their own, so only they carry the code that moves a few of them
-  return layer(col, 4, q, t, blur, sag, d0, density, zoom, hole, qc, uFlow);
+  for (int k = K0; k < 5; k++) col = layer(col, k, q, t, blur, sag, d0, density, zoom, hole, qc, vec4(0.0));
+  // the running drops on their own layer, so only it carries the code that moves them
+  return layer(col, 5, q, t, blur, sag, d0, density, zoom, hole, qc, uFlow);
 #else
   // (with ROLL, in the stills' program, only the largest drops roll)
   for (int k = K0; k < 5; k++) col = layer(col, k, q, t, blur, sag, d0, density, zoom, hole, qc, k == 4 ? uFlow : vec4(0.0));
@@ -553,7 +586,7 @@ void main(){
     // live, a few of the largest drops slide slowly down (0.4 of a cell, about 12 s a cycle) and the specks drift;
     // a still keeps every drop where it is. Phones (LITE) keep their frame cost: the specks cost next to nothing and
     // drift there too, the sliding drops are left to larger screens
-    const flow = opts.still ? [0, 0, 0] : opts.flow || (small ? [0, 0, 0] : [0.4, 0.12, 0.08]);
+    const flow = opts.still ? [0, 0, 0] : opts.flow || [2.4, 1, 0.12];
     const motes = !opts.still && opts.motes !== false;
     let P = null, raf = 0, last = 0, visible = true, lost = false, running = false, paused = false, stopped = false, vw = 0, vh = 0;
     let t0 = performance.now();   // set again once the shader is built, so a slow build never eats the light's fade-up
