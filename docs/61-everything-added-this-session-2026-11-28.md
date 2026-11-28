@@ -84,5 +84,5 @@ brighter specks (up to 150, a new one about 46 a second).
   not re-run on the final code.
 
 ## 12. Rollback ids (Vercel)
-Live `dpl_7KT2q16UeRRwuYBnuPw6qzoLbUQP` and test `dpl_46k7mGCN7k4w47RxwPMXzMRsWjB7` (main `bb828bb`, before the solid gold and the drops); before that
+Current: live `dpl_HqapT8foT3WZ9xyGRJV8T9r3kTAZ`, test `dpl_69UDd94EcpVj1hP9X3f9ast3DDY6` (main `3b9b14a`, pushed on the owner's "Push"). Previous: live `dpl_7KT2q16UeRRwuYBnuPw6qzoLbUQP` and test `dpl_46k7mGCN7k4w47RxwPMXzMRsWjB7` (main `bb828bb`, before the solid gold and the drops); before that
 live `dpl_F1Bhu2vwKYx2CruHx2LYrp3P1k21` and test `dpl_DMWC4RbsCAZX8qErmrVYxAdADR1C` (`8bedfdc`). To go back: promote them.
