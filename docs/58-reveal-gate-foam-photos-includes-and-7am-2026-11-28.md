@@ -310,3 +310,6 @@ make the ghostly letters have more presence."
   and work after it. Not on a real iPhone.
 - **Reveal.** Bigger (24 to 38 px, was 17 to 24), white (gold in the cream theme) instead of grey, a stronger gold glow, it breathes
   between 80% and 100% (was 62%), and the light specks are more numerous, larger and brighter (`reveal.js`).
+
+**Live (Nov 28, on the owner's "Push").** Section 18 is live: main `6278c81` to `bb828bb` (site only). Live `dpl_7KT2q16UeRRwuYBnuPw6qzoLbUQP`, test
+`dpl_46k7mGCN7k4w47RxwPMXzMRsWjB7`. Rollback: promote live `dpl_F1Bhu2vwKYx2CruHx2LYrp3P1k21` and test `dpl_DMWC4RbsCAZX8qErmrVYxAdADR1C` (both `8bedfdc`).
