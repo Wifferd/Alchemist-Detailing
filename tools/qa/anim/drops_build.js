@@ -9,7 +9,8 @@
    Both preview servers must be up (drops.js starts them: e.g. `node tools/qa/anim/drops.js stills` first). */
 const { chromium } = require('playwright');
 const GL_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-const BARE = `<!doctype html><html><body style="margin:0;background:#000"><section class="hero" style="position:relative;height:100vh"><canvas id="heroGl" style="position:absolute;inset:0;width:100%;height:100%"></canvas></section><script src="/js/hero-gl.js"></script></body></html>`;
+// (the viewport tag: without it a phone's page is 980 px wide, the hero does not take it for a small screen, and the "phone" rows time the desk's program)
+const BARE = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;background:#000"><section class="hero" style="position:relative;height:100vh"><canvas id="heroGl" style="position:absolute;inset:0;width:100%;height:100%"></canvas></section><script src="/js/hero-gl.js"></script></body></html>`;
 (async () => {
   const browser = await chromium.launch({ args: GL_ARGS });
   const src = {};
@@ -21,6 +22,7 @@ const BARE = `<!doctype html><html><body style="margin:0;background:#000"><secti
     await page.goto('http://localhost:' + port + '/__b.html');
     const got = await page.evaluate(() => { window.AlchemistHero.start(document.getElementById('heroGl'), { scene: 'beads', time: 12, entrance: false }); return window.__src; });
     src[site + ' ' + size] = { vert: got[0], frag: got[1] };
+    if (/^#define LITE\n/.test(got[1]) !== (size === 'phone')) throw new Error(site + ' ' + size + ': the hero built the ' + (size === 'phone' ? 'desk' : 'phone') + '\'s program (LITE ' + /^#define LITE\n/.test(got[1]) + ')');
     await ctx.close();
   }
   const variants = [];

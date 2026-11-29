@@ -10,11 +10,13 @@
      art scenes: gloss, beads, leather, split (paint above, leather below),
                  film (a sheet of water lying flat on bare paint).
 
-   The light is the same everywhere on the site: a warm bar (#fff6dc core,
-   #f5ba4c body, a wide amber halo) reflected along the 118deg axis, gliding
-   across the paint and back without ever leaving the frame, with a faint
-   cooler panel beside it. The "studio" preset turns the black paint into
-   cream paint under a white softbox for light mode.
+   The light is the same everywhere on the site: a warm bar in the one gold
+   (the shader's constants: its core CORE 0.975, 0.64, 0.07, its body GOLD
+   0.949, 0.625, 0.03, a wide halo AMBER 0.62, 0.36, 0.03; no white in it)
+   reflected along the 118deg axis, gliding across the paint and back without
+   ever leaving the frame, with a faint cooler panel beside it. The "studio"
+   preset turns the black paint into cream paint under a white softbox for
+   light mode.
 
    Live in the hero, a layer of running drops bead up, let go and slide slowly down the paint, each leaving a wet
    line, over and over, and soft specks of light drift up through the air in front of it. Three things more happen
@@ -27,6 +29,8 @@
                   runs on faster (MERGE)
    What a picture does not need is not in the program that draws it: the beading's program runs for the entrance's
    seconds, the wipe's while a path shows, and otherwise the hero runs its everyday program, at its everyday cost.
+   (One exception, on a computer with a mouse: there the beading's program carries the wipe from its first picture,
+   so a cursor that moves over the hero while the light is still coming on has nothing to build.)
    The stills' program holds none of the three, and its pictures are, to the pixel, what they were before them.
 
    Real photos or video of the owner's work can replace these later.
@@ -34,6 +38,8 @@
      AlchemistHero.start(canvas, { scene: 'beads' | 'gloss', still?: true, studio?: bool, flow?: [travel, share, rate], motes?: bool,
                                    entrance?: bool, wipe?: element | false, merge?: bool, onFrame?: fn(hero), onSkip?: fn() })
        -> { stop, pause, resume, setStudio(on), setSweep(0..1), enter(rowY, endX), lineX(y) } or null without WebGL
+       (it throws where its shader cannot be built at all, leaving nothing behind; stop() lets go of everything it
+       made and listens to, so the canvas can be given to start() again)
        studio follows html[data-theme] when the option is left out; flow: how far the running drops travel
        (grid cells), the share of their layer's drops that run, and their lives a second. entrance: the studio
        light comes on with enter() (see there) and the water beads up from clear paint as it does (BEAD); onFrame
@@ -263,8 +269,9 @@ vec3 finish(vec3 c, vec2 uv){
 //         and the drops bead up, each class in its turn (beadTurn, set by layer(): the first start, the spread of
 //         the starts, the time to grow, in seconds)
 //   WIPE  the live hero's program while a path wiped through the drops is still to be seen (it runs its everyday
-//         one otherwise): a drop whose centre lies on wiped paint is gone, whole, and beads up again at its own
-//         moment (wipeTurn, as beadTurn, in seconds since its place was wiped)
+//         one otherwise; on a computer with a mouse the entrance's program has it too, over a clear map): a drop
+//         whose centre lies on wiped paint is gone, whole, and beads up again at its own moment (wipeTurn, as
+//         beadTurn, in seconds since its place was wiped)
 //   PAIR  the running drops where they join (MERGE): a share of their lives are a pair's, two drops that meet and
 //         become one (the script's MERGE)
 // A still sets flow to 0 and uForm to 1, so neither changes a pixel of it.
@@ -317,6 +324,11 @@ float beads(vec2 g, float density, float rmin, float rmax, float sag, float runs
         r *= 1.0 - lw*lw*lw;
         seenW = smoothstep(0.0, ${glf(BEAD.fade)}, gw);
       }
+#endif
+#if defined(BEAD) || defined(WIPE)
+      // (in the first instant of its growing a bead's radius can round to exactly 0: not there yet, and nothing below
+      // is divided by it)
+      if (r <= 0.0) continue;
 #endif
       float f = 1.0, tl = 0.0, go = 0.0;
 #ifdef PAIR
@@ -409,8 +421,9 @@ float beads(vec2 g, float density, float rmin, float rmax, float sag, float runs
           float ra = r*mix(0.04, 1.0, smoothstep(0.0, 0.30, ph))*(1.0 + 0.08*smoothstep(0.3, 0.46, ph));
           pr = vec4(ra, q, max(ph - ${glf(MERGE.go)}, 0.0)/(meet - ${glf(MERGE.go)}), down);
           pm = vec2(sj, -pb.y);
-          // the water passes from the runner to the lower drop (their volumes add, at every moment of it)
-          r1 = ra*pow(m, 0.3333);
+          // the water passes from the runner to the lower drop (their volumes add, at every moment of it); once it
+          // has all passed the runner's radius is 0, said outright: pow(0, y) is not exactly 0 on every chip
+          r1 = m > 0.0 ? ra*pow(m, 0.3333) : 0.0;
           c1 = c + pa;
           c = c1 + vec2(pb.x*m, -down);                             // (drawn onto the runner's line as they join)
           r = ra*pow(q*q*q + sj, 0.3333)*(1.0 - 0.3*smoothstep(0.0, 1.0, s));
@@ -1041,8 +1054,9 @@ void main(){
     // the mist and the capsule runs
     const flow = opts.still ? [0, 0, 0] : opts.flow || [2.4, 1, 0.12];
     const motes = !opts.still && opts.motes !== false;
-    // some of the running drops meet another and join it (MERGE), where they run far enough for it
-    const merging = opts.merge !== false && flow[0] >= MERGE.room && flow[0] <= 3.4 && flow[2] > 0;   // (3.4: as far as the drop search reaches)
+    // some of the running drops meet another and join it (MERGE), where they run far enough for it (and unless no
+    // program with the pairs in it can be built: setup())
+    let merging = opts.merge !== false && flow[0] >= MERGE.room && flow[0] <= 3.4 && flow[2] > 0;   // (3.4: as far as the drop search reaches)
     let P = null, raf = 0, last = 0, visible = true, lost = false, running = false, paused = false, stopped = false, vw = 0, vh = 0;
     let t0 = performance.now();   // set again once the shader is built, so a slow build never eats the light's fade-up
     let timeOffset = opts.time != null ? opts.time : 4 + Math.random() * 30;
@@ -1055,10 +1069,20 @@ void main(){
       zoom = preset.zoom * (portrait ? 1.45 : 1) * (studio ? 1.2 : 1);
       gl.uniform1f(P.uZoom, zoom);
     }
-    // the canvas on the screen, kept in page coordinates (so a scroll needs no layout) and taken from the observer's
-    // reports below, which come from the page's own layout: a picture never makes the page lay out. Measured only for
-    // a still and for enter() (called once the page is laid out); null until then
-    function place(r) { rect = r && r.width > 0 ? { left: r.left + window.scrollX, top: r.top + window.scrollY, w: r.width, h: r.height || 1 } : null; }
+    // the canvas on the page, kept in page coordinates (so a scroll needs no layout). Its size is the box it is given:
+    // the observer's reports below, which come from the page's own layout, so a picture never makes the page lay out
+    // (measured only for a still and for enter(), called once the page is laid out; null until then). Its place is
+    // the layout's, at rest (the offsets up through its parents, as app.js's pageBox reads the words), not the box's:
+    // a report can come while the page is still rising into place (Home opened from the menu), and the box would
+    // then say where the canvas was on its way, some pixels off, until the next report. (Read only here, with a
+    // report or a measure, never with a picture or a pointer's move. The offsets count no border and no transform
+    // of a parent's: none lies on that way today.)
+    function place(r) {
+      if (!r || !(r.width > 0)) { rect = null; return; }
+      let left = 0, top = 0;
+      for (let e = canvas; e; e = e.offsetParent) { left += e.offsetLeft; top += e.offsetTop; }
+      rect = { left, top, w: r.width, h: r.height || 1 };
+    }
     function box(measure) {
       if (!rect && measure) place(canvas.getBoundingClientRect());
       return rect && { left: rect.left - window.scrollX, top: rect.top - window.scrollY, w: rect.w, h: rect.h };
@@ -1101,6 +1125,8 @@ void main(){
     // settled, and taken some seconds later, so no picture waits for it. The beading's clock (beadS, seconds) starts
     // at 0 with the first picture, so the paint is clear in it however late it comes, and moves only with pictures
     // drawn, BEAD.step at most each: after the menu, another tab or a scroll away it goes on from where it was seen last.
+    // (Where the beading's program cannot be built the hero does without it, setup(): the light still comes on with
+    // enter(), and the paint simply opens beaded, as on Home met again.)
     const beadEnd = Math.max(...BEAD.turn.slice(0, flow[0] > 0 ? 6 : 5).map((t) => t[0] + t[1] + t[2] + BEAD.lead / 2), flow[0] > 0 && flow[2] > 0 ? 1 / (flow[2] * 0.75) + BEAD.gate : 0);
     let beading = armed, beadS = -1, beadAt = 0, beadT = 0;
     function bead(now, T) {
@@ -1118,10 +1144,18 @@ void main(){
     // the map keeps what was wiped. Only the end of the beading takes its next program at once, built or not: the
     // beading's own would show every drop in the middle of growing again. The beading's programs are let go when it
     // is over; the everyday one and the wipe's are kept, to change between.
+    //   One program is in use ahead of its need. A cursor moving over the hero while the light is still coming on is
+    // the likeliest thing on a computer, and the program with both the beading and the wipe in it would then be
+    // built and first drawn in the middle of the light's glide, which shows as a skip. So where the entrance plays
+    // on a device with a mouse (`ahead`: its pointer hovers and is fine), the beading starts on that program, over a
+    // clear map (draw()), and a first move builds nothing. A phone keeps the beading's own, the lighter of the two:
+    // a first touch there is mostly a scroll, and only then is the other built. When the beading ends the hero takes
+    // its everyday program, or the wipe's while a path shows, as ever.
     const progs = {}, asked = {};
     let cur = '', stuck = false, par = null, calm = -1;   // (calm: when the hero was first seen with its entrance over)
+    let ahead = armed && !!window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     const KEYS = ['', 'b', 'w', 'bw'];
-    const keyNow = () => KEYS[(beading || stuck ? 1 : 0) + (wipe.live ? 2 : 0)];
+    const keyNow = () => KEYS[(beading || stuck ? 1 : 0) + (wipe.live || (beading && ahead && !!wipeEl) ? 2 : 0)];
     function want(k) {
       if (progs[k] || asked[k] || gl.isContextLost()) return;
       asked[k] = ask(gl, source(k));
@@ -1157,7 +1191,9 @@ void main(){
     // A program's first picture can take a moment longer than the rest (a browser may build the last of it only
     // then). The wipe's is asked for ahead of the first finger, so it draws one pixel as soon as it is built and the
     // hero has been calm for WIPE.spare: that moment is spent then, unseen, and not under the first finger.
+    // (Not on a context that is lost and has not yet said so: a program taken then reads as one that failed.)
     function warm(k) {
+      if (gl.isContextLost()) return;
       const key = cur;
       try {
         wear(k);
@@ -1169,10 +1205,12 @@ void main(){
       gl.viewport(0, 0, canvas.width, canvas.height);
       vw = canvas.width; vh = canvas.height;
     }
-    // the program for the next picture
+    // the program for the next picture (none is taken on a lost context, in the pictures a browser may still ask for
+    // before it reports the loss: every build would read as failed, and the wipe or the everyday program be given up
+    // for good. Asked only where the program is about to change, so a calm frame makes no call for it)
     function pick() {
       const k = keyNow();
-      if (k === cur) return;
+      if (k === cur || gl.isContextLost()) return;
       const over = cur.charAt(0) === 'b' && k.charAt(0) !== 'b';   // the beading has just ended
       want(k);
       if (!over && !built(k)) return;
@@ -1259,7 +1297,8 @@ void main(){
     // how far into the present step each is: so a texel's age is exact and even, however it is rounded here. (g
     // falls its 255 steps in WIPE.under[1]: several a picture, fine enough as they are.)
     //   With every byte back at 0 there is nothing to show: the hero takes its everyday program again (pick()), and
-    // from then on nothing here is touched, sent or drawn until the next stroke.
+    // from then on nothing here is touched, sent or drawn until the next stroke. (Only the beading's program on a
+    // computer, see `ahead`, goes on reading the map while it is clear: one sent at its first picture, none after.)
     let wipeEl = opts.still || opts.wipe === false ? null : opts.wipe || canvas.parentElement;
     const wipe = { live: false, dirty: false, m: null, m32: null, old: null, nx: 0, ny: 0, e: 0, ix: 0, iy: 0, s: 0, nr: 0, nk: 0, nu: 0, at: 0, tex: null, sent: 0, stale: false };
     const STEP_R = WIPE.back / 255, STEP_K = WIPE.run / 255, STEP_U = WIPE.under[1] / 255;
@@ -1376,14 +1415,16 @@ void main(){
       want(keyNow());
     }
     // A cursor or a finger over the hero. Each has its own stroke (a finger by its touch's number, the cursor -1):
-    // where it was last, and when. The place is worked out from the canvas's box as the observer last reported it and
-    // the page's scroll, so no move makes the page lay out; nothing is taken while the hero is paused, off the screen,
-    // lost, or its box is not known (before the observer's first report, and between a resize and its next one).
+    // where it was last, and when. It is placed by the page coordinates its own event carries (x, y: pageX, pageY)
+    // against the canvas's place on the page (place(), above), so a move reads neither the page's scroll nor its
+    // layout: none can make the page lay out, and a page that is pinch-zoomed or pulled past its top needs no
+    // reckoning here. Nothing is taken while the hero is paused, off the screen, lost, without a size, or its box
+    // is not known (before the observer's first report, and between a resize and its next one).
     const strokes = [];
     function moved(id, x, y, half) {
-      if (!wipeEl || !rect || wipe.stale || lost || paused || stopped || !visible || document.hidden || !cw) return;
+      if (!wipeEl || !rect || wipe.stale || lost || paused || stopped || !visible || document.hidden || !cw || !ch) return;
       // (in the canvas's own px as last drawn, should its box have changed since the observer's report)
-      const now = performance.now(), px = (x - rect.left + window.scrollX) * cw / rect.w, py = (y - rect.top + window.scrollY) * ch / rect.h;
+      const now = performance.now(), px = (x - rect.left) * cw / rect.w, py = (y - rect.top) * ch / rect.h;
       let st = null;
       for (let i = 0; i < strokes.length; i++) if (strokes[i].id === id) st = strokes[i];
       if (!st) { for (let i = 0; i < strokes.length; i++) if (strokes[i].id === null) st = strokes[i]; }
@@ -1394,31 +1435,43 @@ void main(){
       st.id = id; st.x = px; st.y = py; st.at = now;
     }
     function lifted(id) { for (let i = 0; i < strokes.length; i++) if (strokes[i].id === id) strokes[i].id = null; }
-    const onPointer = (e) => { if (e.pointerType !== 'touch') moved(-1, e.clientX, e.clientY, Math.min(WIPE.mouse[2], Math.max(WIPE.mouse[1], WIPE.mouse[0] * (rect ? rect.h : 0)))); };
+    const onPointer = (e) => { if (e.pointerType !== 'touch') moved(-1, e.pageX, e.pageY, Math.min(WIPE.mouse[2], Math.max(WIPE.mouse[1], WIPE.mouse[0] * (rect ? rect.h : 0)))); };
     const onLeave = (e) => { if (e.pointerType !== 'touch') lifted(-1); };
-    const onTouch = (e) => { for (let i = 0; i < e.changedTouches.length; i++) { const t = e.changedTouches[i]; moved(t.identifier, t.clientX, t.clientY, WIPE.touch); } };
+    const onTouch = (e) => { for (let i = 0; i < e.changedTouches.length; i++) { const t = e.changedTouches[i]; moved(t.identifier, t.pageX, t.pageY, WIPE.touch); } };
     const onTouchEnd = (e) => { for (let i = 0; i < e.changedTouches.length; i++) lifted(e.changedTouches[i].identifier); };
     // (a cursor's and a pen's moves come as pointer events, which a finger's stop doing once the page scrolls under
-    // it: a finger's are taken from the touch events, which go on. All passive: nothing here can hold a scroll back)
+    // it: a finger's are taken from the touch events, which go on. All passive: nothing here can hold a scroll back.
+    // They are added once the hero's first program is built, below: a start that fails leaves none behind)
     const HEAR = wipeEl ? [[window.PointerEvent ? 'pointermove' : 'mousemove', onPointer], [window.PointerEvent ? 'pointerleave' : 'mouseleave', onLeave],
       ['touchstart', onTouch], ['touchmove', onTouch], ['touchend', onTouchEnd], ['touchcancel', onTouchEnd]] : [];
     const hearOn = wipeEl;
-    for (const [type, fn] of HEAR) hearOn.addEventListener(type, fn, { passive: true });
     // the moving drops are compiled in only when they move (and with them the pairs that join), the beading only
-    // while it plays, the wipe only while a path shows (k: 'b' and 'w' for those two)
+    // while it plays, the wipe only while a path shows or, with the beading, ahead of a cursor (k: 'b' and 'w' for
+    // those two)
     const source = (k) => (small ? '#define LITE\n' : '') + (flow[0] > 0 ? '#define FLOW\n' : '') + (merging ? '#define MERGE\n' : '') + (k.indexOf('b') >= 0 ? '#define BEAD\n' : '') + (k.indexOf('w') >= 0 ? '#define WIPE\n' : '') + COMMON + PAINT + HERO_MAIN;
-    // (at the start, and again when a lost context is given back: nothing built before is left)
+    // (at the start, and again when a lost context is given back: nothing built before is left.) A program that
+    // cannot be built does not cost the visitor the hero: it steps down to the next plainer one, giving up for good
+    // only what that program was for. With the wipe in it: the wipe, if a path was showing (as pick()), else only
+    // the wipe ahead of a cursor (the wipe's own program is still tried when it is wanted). The beading's: the
+    // beading (the light's entrance still plays, the paint simply opens beaded); not where it is the fallback for
+    // an everyday program that failed (stuck). Then the pairs that join. Only where the plainest program fails too
+    // does this throw, as it always has. A context that is lost fails every build, and proves nothing: it throws at
+    // once, and nothing is given up.
     function setup() {
       for (const k of Object.keys(progs)) delete progs[k];
       for (const k of Object.keys(asked)) delete asked[k];
       par = gl.getExtension('KHR_parallel_shader_compile');
       wipe.tex = null;
       cur = keyNow();
-      try { P = program(gl, source(cur)); } catch (err) {
-        if (!wipe.live) throw err;
-        wipeEl = null; wipe.live = false;   // (as pick(): no program with the wipe in it, so the hero does without)
-        cur = keyNow();
-        P = program(gl, source(cur));
+      for (;;) {
+        try { P = program(gl, source(cur)); break; } catch (err) {
+          if (gl.isContextLost()) throw err;
+          if (cur.indexOf('w') >= 0) { if (wipe.live) { wipeEl = null; wipe.live = false; } else ahead = false; }
+          else if (cur === 'b' && !stuck) beading = false;
+          else if (merging) merging = false;
+          else throw err;
+          cur = keyNow();
+        }
       }
       progs[cur] = P;
       dress();
@@ -1450,6 +1503,11 @@ void main(){
       if (lost) return;
       resize();
       const secs = (now - t0) / 1000, T = timeOffset + (opts.still ? 0 : secs);
+      // The beading's program with the wipe in it (`ahead`) reads the map from its first picture on, before any
+      // stroke has made one: it is given a clear one, laid on the paint as the screen shows it now (sent once, below;
+      // the first stroke lays its own). A canvas with no size has no paint to lay a map on: nothing is drawn, and no
+      // clock started, until it has one, so a map of no size is never sent or read
+      if (P.uWipeMap && !wipe.m) { if (!cw || !ch) return; fit(T); }
       if (beading) bead(now, T);
       if (wipeEl) {
         if (wipe.live && ch > 0) { fit(T); wipeTick(now); } else if (!beading && !progs.w) {
@@ -1508,37 +1566,48 @@ void main(){
     const drawNow = () => draw(performance.now());
     function setStudio(on) {
       studio = !!on;
-      if (lost) return;
+      if (lost || stopped) return;   // (stopped: its program is let go)
       gl.uniform1f(P.uStudio, studio ? 1 : 0);
       applyZoom();
       if (opts.still) drawNow();
     }
     function setSweep(v) {
       sweep = clamp01(v);
-      if (!lost && opts.still) drawNow();   // live, the next picture takes it
+      if (!lost && !stopped && opts.still) drawNow();   // live, the next picture takes it
     }
     // A lost context (the tab in the background too long, the GPU reset): the loop stops and
     // the CSS fallback shows (html.no-hero-gl) until the browser gives the context back.
-    canvas.addEventListener('webglcontextlost', (e) => {
+    const onLost = (e) => {
       e.preventDefault();
       lost = true;
       halt();
       root.classList.add('no-hero-gl');
-    });
-    canvas.addEventListener('webglcontextrestored', () => {
+    };
+    const onBack = () => {
       try { setup(); } catch (err) { return; }
       lost = false;
       root.classList.remove('no-hero-gl');
       if (opts.still) drawNow(); else follow();
-    });
+    };
     setup();
     t0 = performance.now();
+    // only a hero that has its program listens, for its context and for the wipe: a start that threw (above) has
+    // left nothing on the canvas or on its parent
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onBack);
+    for (const [type, fn] of HEAR) hearOn.addEventListener(type, fn, { passive: true });
     if (armed) box(true);   // the entrance needs the canvas's place: read now, while the page is laid out (app.js)
 
     const api = {
+      // stopped for good: nothing of the hero is left on the canvas, its parent, the window or the document, and what
+      // it made in the context is let go (every program, built or asked for, and the map's texture; a lost context
+      // has let them go already), so the canvas can be given to start() again
       stop() {
         stopped = true; halt(); if (io) io.disconnect(); document.removeEventListener('visibilitychange', follow); if (themeWatch) themeWatch.disconnect(); window.removeEventListener('resize', onResize);
         for (const [type, fn] of HEAR) hearOn.removeEventListener(type, fn, { passive: true });
+        canvas.removeEventListener('webglcontextlost', onLost);
+        canvas.removeEventListener('webglcontextrestored', onBack);
+        if (!gl.isContextLost()) { for (const k of KEYS) drop(k); if (wipe.tex) { gl.deleteTexture(wipe.tex); wipe.tex = null; } }
       },
       pause() {
         paused = true; halt();

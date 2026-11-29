@@ -171,6 +171,13 @@ function clockInit(cfg) {
   Event.prototype.preventDefault = function () { if (/^(touch|pointer|mouse|wheel|scroll)/.test(this.type)) never.preventDefault++; return pd.call(this); };
   if (Element.prototype.setPointerCapture) { const spc = Element.prototype.setPointerCapture; Element.prototype.setPointerCapture = function (id) { never.setPointerCapture++; return spc.call(this, id); }; }
   for (const k of ['scrollTo', 'scrollBy', 'scroll']) { const f = window[k]; window[k] = function () { never.scrollTo++; return f.apply(window, arguments); }; }
+  // what the hero has made in its context and not let go again (by create and delete): stop() leaves none
+  const alive = { program: 0, shader: 0, buffer: 0, texture: 0 };
+  for (const kind of Object.keys(alive)) {
+    const K = kind.charAt(0).toUpperCase() + kind.slice(1), mk = WebGLRenderingContext.prototype['create' + K], rm = WebGLRenderingContext.prototype['delete' + K];
+    WebGLRenderingContext.prototype['create' + K] = function () { const x = mk.apply(this, arguments); if (x && this.canvas && this.canvas.id === 'heroGl') { x.__hero = true; alive[kind]++; } return x; };
+    WebGLRenderingContext.prototype['delete' + K] = function (x) { if (x && x.__hero) { x.__hero = false; alive[kind]--; } return rm.call(this, x); };
+  }
   // the wipe's map as the hero last sent it to the shader (its own array: read when asked)
   let map = null;
   for (const k of ['texImage2D', 'texSubImage2D']) {
@@ -211,13 +218,17 @@ function clockInit(cfg) {
       fine.push(p);
     });
     pts = fine;
+    // (the hero places a stroke by the page coordinates its event carries, as a real pointer's has them. A made-up
+    // event has none of its own: a Touch's must be given, pageX = clientX + the page's scroll, and a PointerEvent
+    // works its own out only when it is told its window, `view`. Without them a stroke lands as if the page were
+    // not scrolled, or, a Touch's, at the page's top left corner)
     pts.forEach((p, i) => {
       const x = p[0] * innerWidth, y = p[1] * innerHeight;
       if (kind === 'touch') {
-        const t = new Touch({ identifier: id || 0, target: el, clientX: x, clientY: y });
+        const t = new Touch({ identifier: id || 0, target: el, clientX: x, clientY: y, pageX: x + window.scrollX, pageY: y + window.scrollY });
         el.dispatchEvent(new TouchEvent(i ? 'touchmove' : 'touchstart', { bubbles: true, changedTouches: [t], touches: [t] }));
         if (i === pts.length - 1 && !hold) el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [t], touches: [] }));
-      } else el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, pointerType: kind === 'pen' ? 'pen' : 'mouse' }));
+      } else el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, view: window, clientX: x, clientY: y, pointerType: kind === 'pen' ? 'pen' : 'mouse' }));
     });
   }
   // BG: the page opens in a background tab (document.hidden until show(): the run holds the frame callbacks back
@@ -276,19 +287,32 @@ function clockInit(cfg) {
     return copy.toDataURL('image/png');
   }
   // what the hero's program was compiled with: the #define lines its source opens with (LITE, FLOW, ...)
+  const definesOf = (src) => { const out = []; for (const l of src.split('\n')) { if (/^#define /.test(l)) out.push(l.slice(8)); else if (l.trim()) break; } return out.join(' ') || '(none)'; };
   function defines(canvas) {
-    const gl = canvas.getContext('webgl'), prog = gl.isContextLost() ? null : gl.getParameter(gl.CURRENT_PROGRAM), out = [];
+    const gl = canvas.getContext('webgl'), prog = gl.isContextLost() ? null : gl.getParameter(gl.CURRENT_PROGRAM);
     if (!prog) return '(no program: the context is lost)';
-    for (const sh of gl.getAttachedShaders(prog)) {
-      if (gl.getShaderParameter(sh, gl.SHADER_TYPE) !== gl.FRAGMENT_SHADER) continue;
-      for (const l of gl.getShaderSource(sh).split('\n')) { if (/^#define /.test(l)) out.push(l.slice(8)); else if (l.trim()) break; }
-    }
-    return out.join(' ') || '(none)';
+    let out = '(none)';
+    for (const sh of gl.getAttachedShaders(prog)) if (gl.getShaderParameter(sh, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER) out = definesOf(gl.getShaderSource(sh));
+    return out;
   }
+  // every program the hero asks for (builds), by its fragment source as it is handed over: when, on this clock, and
+  // what it was compiled with. `fail` makes those whose defines match break (a line that is no GLSL): what the hero
+  // does when a program cannot be built
+  const asks = [];
+  const fail = cfg.fail ? new RegExp(cfg.fail) : null;
+  const shaderSource = WebGLRenderingContext.prototype.shaderSource;
+  WebGLRenderingContext.prototype.shaderSource = function (sh, src) {
+    if (this.canvas && this.canvas.id === 'heroGl' && /gl_FragColor/.test(src)) {
+      const d = definesOf(src), bad = !!fail && fail.test(d);
+      asks.push({ at: Math.round(now), defs: d, broken: bad });
+      if (bad) src += '\n#error made to fail by drops.js\n';
+    }
+    return shaderSource.call(this, sh, src);
+  };
   const frame = () => new Promise((r) => realRAF(() => r()));
   window.__clock = {
     now: () => now, real: realNow, errs, seen, step, stall, grab, frame, defines, sync: () => animations(0),
-    heard, never, map: mapNow, mapText, mapRaw: () => (map ? map.px : null), stroke, show,
+    heard, never, map: mapNow, mapText, mapRaw: () => (map ? map.px : null), stroke, show, asks, alive,
     // one step, then (asked for) the hero's pixels from the same task, then two real frames: the compositor has the
     // picture, and the page's animation events have gone out, before the next step or a screenshot
     async tick(ms, how) {
@@ -400,7 +424,7 @@ async function open(browser, o) {
     if (m.type() === 'error' && !/ERR_FAILED|Failed to load resource/.test(m.text())) errs.push('console: ' + m.text().slice(0, 300));
     else if (m.type() === 'warning') warns.push(m.text().slice(0, 300));   // (WebGL's complaints come as warnings)
   });
-  await page.addInitScript(clockInit, { seed: num(o.seed, 7), theme: light ? 'light' : 'dark', hero: o.heroOver || null, par: E.PAR === '1', hidden: !!o.hidden });
+  await page.addInitScript(clockInit, { seed: num(o.seed, 7), theme: light ? 'light' : 'dark', hero: o.heroOver || null, par: E.PAR === '1', hidden: !!o.hidden, fail: o.fail || null });
   const base = origin(o.site);
   // (a check may be served this tree's hero-gl.js with a change made to it: o.patch(source) -> source)
   if (o.patch) await page.route('**/js/hero-gl.js*', async (r) => { const res = await r.fetch(); r.fulfill({ response: res, body: o.patch(await res.text()) }); });
@@ -898,6 +922,20 @@ async function wipeChecks() {
     await stroke(P, 'down');
     const m1 = await map(P);
     say(m1.wiped === m0.wiped, 'a stroke after stop() writes nothing (' + m0.wiped + ' wiped texels before, ' + m1.wiped + ' after)');
+    // and nothing else of the hero is left: no listener on its canvas (the lost and the restored context), no program,
+    // shader, buffer or texture in its context; the same canvas can then be given to start() again
+    const gone = () => P.page.evaluate(() => ({ canvas: window.__clock.heard.filter((x) => x.on === 'canvas' && !x.gone).map((x) => x.type), hero: window.__clock.heard.filter((x) => x.on === 'hero' && !x.gone).length, alive: Object.assign({}, window.__clock.alive), err: document.getElementById('heroGl').getContext('webgl').getError() }));
+    const none = (g) => g.canvas.length === 0 && g.hero === 0 && Object.keys(g.alive).every((k) => g.alive[k] === 0);
+    const g1 = await gone();
+    say(none(g1), 'stop() leaves nothing on the canvas (' + (g1.canvas.join(', ') || 'no listener') + ') and lets go of what the hero made (' + JSON.stringify(g1.alive) + ' alive)');
+    await P.page.evaluate(() => { window.AlchemistHero.start(document.getElementById('heroGl'), { scene: 'beads', time: 12, entrance: false }); });
+    await P.settle();
+    await ticks(P, 22); await stroke(P, 'across'); await ticks(P, 6);
+    const again = await P.page.evaluate(() => ({ frames: window.__frames, heard: window.__clock.heard.filter((x) => x.on === 'hero' && !x.gone).length, canvas: window.__clock.heard.filter((x) => x.on === 'canvas' && !x.gone).length, map: window.__clock.map(), d: window.__clock.defines(document.getElementById('heroGl')), err: document.getElementById('heroGl').getContext('webgl').getError() }));
+    say(again.frames === 28 && again.heard === 6 && again.canvas === 2 && /WIPE/.test(again.d) && again.map.sent > m1.sent && again.map.wiped > 0 && again.err === 0, 'start() on the same canvas again: ' + again.frames + ' pictures in 28 steps, ' + again.heard + ' listeners on the section and ' + again.canvas + ' on the canvas, a stroke taken (' + again.map.wiped + ' texels, program ' + again.d + '), GL error ' + again.err);
+    await P.page.evaluate(() => window.__hero.stop());
+    const g2 = await gone();
+    say(none(g2) && g2.err === 0, 'and stop() again leaves nothing (' + JSON.stringify(g2.alive) + ' alive, GL error ' + g2.err + ')');
     await done(P, 'listeners');
     for (const [what, opts] of [['a still (reduced motion)', { still: true }], ['wipe: false', { wipe: false }]]) {
       const Q = await bare({ reduce: !!opts.still }, opts);
@@ -1047,18 +1085,88 @@ async function wipeChecks() {
   });
 
   await run('entrance', async () => {
-    // a stroke while the water is still beading up at the entrance: both in one program, then the wipe's, then the everyday one
-    const P = await bare({}, { entrance: true }, true);
-    await ticks(P, 20); const d0 = await defs(P);
-    await stroke(P, 'across'); await ticks(P, 6);
-    const d1 = await defs(P);
-    await ticks(P, 30); await stroke(P, 'slant'); await ticks(P, 40);
-    await stroke(P, 'down'); await ticks(P, 25);
-    const d2 = await defs(P);
-    await ticks(P, 150);
-    const d3 = await defs(P);
-    say(/BEAD/.test(d0) && !/WIPE/.test(d0) && /BEAD/.test(d1) && /WIPE/.test(d1) && !/BEAD/.test(d2) && /WIPE/.test(d2) && !/BEAD|WIPE/.test(d3), 'programs: ' + [d0, d1, d2, d3].join('  ->  '));
-    await done(P, 'entrance');
+    // a stroke while the water is still beading up at the entrance: both in one program, then the wipe's, then the
+    // everyday one. On a desk (a pointer that hovers and is fine: a mouse) the beading starts on the program with the
+    // wipe in it, ahead of the cursor; a phone starts on the beading's own and the other is built under the finger
+    const asks = (X) => X.page.evaluate(() => window.__clock.asks.map((a) => a.at + ' ms ' + a.defs));
+    for (const size of ['desk', 'phone']) {
+      const desk = size === 'desk', kind = desk ? 'mouse' : 'touch';
+      const P = await bare({ size, noadapt: desk }, { entrance: true }, true);
+      await ticks(P, 20); const d0 = await defs(P);
+      await stroke(P, 'across', kind); await ticks(P, 6);
+      const d1 = await defs(P);
+      await ticks(P, 30); await stroke(P, 'slant', kind); await ticks(P, 40);
+      await stroke(P, 'down', kind); await ticks(P, 25);
+      const d2 = await defs(P);
+      await ticks(P, 150);
+      const d3 = await defs(P);
+      say(/BEAD/.test(d0) && /WIPE/.test(d0) === desk && /BEAD/.test(d1) && /WIPE/.test(d1) && !/BEAD/.test(d2) && /WIPE/.test(d2) && !/BEAD|WIPE/.test(d3), size + ', programs: ' + [d0, d1, d2, d3].join('  ->  '));
+      if (!desk) console.log('      (a phone builds the program with both under the finger, as before: asked for ' + (await asks(P)).slice(0, 3).join(', ') + ')');
+      await done(P, 'entrance');
+    }
+    // On a desk a cursor that moves 0.8 s in builds nothing: from its first picture to the beading's end (11.5 s) the
+    // hero draws with the program it started on, and asks for the same programs at the same moments as its twin that
+    // nobody touches (only the two every first visit asks for ahead of their need, at BEAD.spare: the everyday one
+    // and the wipe's). No map is sent while nothing is wiped: one clear map with the first picture, none after.
+    const P = await bare({}, { entrance: true }, true), Q = await bare({}, { entrance: true }, true);
+    await ticks(P, 8); await ticks(Q, 8);
+    const sentOf = (m) => (m ? m.sent : 0), sentQ0 = sentOf(await map(Q));
+    const used = new Set([await defs(P)]);
+    await stroke(P, 'across');
+    for (let i = 0; i < 21; i++) { await ticks(P, 5); await ticks(Q, 5); used.add(await defs(P)); }   // to 11.3 s
+    const pa = await asks(P), qa = await asks(Q), mp = await map(P), mq = await map(Q), first = [...used][0];
+    say(used.size === 1 && /BEAD WIPE/.test(first) && !!mp && mp.wiped > 0, 'desk, a cursor across the hero 0.8 s in: taken (' + (mp ? mp.wiped : 0) + ' texels wiped) and drawn by the program the hero started on, to 11.3 s: ' + [...used].join(' | '));
+    say(pa.length === 3 && pa.join() === qa.join() && /^0 ms /.test(pa[0]) && pa.slice(1).every((a) => parseInt(a, 10) >= 6900 && !/BEAD/.test(a)), 'and it built nothing: programs asked for ' + pa.join(', ') + ' (the untouched twin: ' + qa.join(', ') + ')');
+    say(sentQ0 === 1 && sentOf(mq) === 1 && mq.wiped === 0 && mq.note === 0, 'the untouched twin sent its clear map once, with the first picture, and never again (' + sentQ0 + ' by 0.8 s, ' + sentOf(mq) + ' by 11.3 s)');
+    await done(P, 'entrance'); await Q.ctx.close();
+  });
+
+  await run('fallback', async () => {
+    // A program that cannot be built does not cost the visitor the hero: setup() steps down to the next plainer one.
+    // Made to fail here: every fragment whose #define line matches is handed over with a line that is no GLSL.
+    const go = async (size, fail, more) => {
+      const P = await open(browser, { kind: 'bare', site: 'work', size, theme: 'dark', noadapt: size === 'desk', fail });
+      P.r = await P.page.evaluate((op) => {
+        const out = { threw: null, started: false, plan: false };
+        try { const h = window.AlchemistHero.start(document.getElementById('heroGl'), op); out.started = !!h; out.plan = !!(h && h.enter(innerHeight * 0.42, innerWidth * 0.8)); } catch (e) { out.threw = String(e).split('\n')[0].slice(0, 70); }
+        return out;
+      }, Object.assign({ scene: 'beads', time: 12, entrance: true, scale: 0.2 }, more));
+      await P.settle();
+      return P;
+    };
+    const look = (P) => P.page.evaluate(() => ({ frames: window.__frames || 0, d: window.__clock.defines(document.getElementById('heroGl')), heard: window.__clock.heard.filter((x) => x.on === 'hero' && !x.gone).length, canvas: window.__clock.heard.filter((x) => x.on === 'canvas' && !x.gone).length, asks: window.__clock.asks.map((a) => a.defs + (a.broken ? ' (fails)' : '')), map: window.__clock.map() }));
+    // the first program on a desk (the beading's with the wipe in it): the beading still plays, on its own program,
+    // and the wipe is still tried when a cursor wants it (it fails again here, and the hero then does without)
+    let P = await go('desk', '^FLOW MERGE BEAD WIPE$');
+    await ticks(P, 12); let a = await look(P);
+    await stroke(P, 'across'); await ticks(P, 8); let b = await look(P);
+    await ticks(P, 110); let c = await look(P);
+    say(P.r.started && P.r.plan && !P.r.threw && a.d === 'FLOW MERGE BEAD' && a.frames === 12 && a.heard === 6 && b.d === 'FLOW MERGE BEAD' && b.frames === 20 && c.d === 'FLOW MERGE' && c.frames === 130, 'desk, the program with the beading and the wipe fails: started on ' + a.d + ', the light\'s entrance planned, ' + a.heard + ' listeners; a stroke asks for it again, it fails, the hero draws on (' + b.frames + ' pictures in 20 steps); after the beading ' + c.d + '; asked: ' + c.asks.join(', '));
+    await done(P, 'fallback');
+    // every program with the beading in it: the paint opens beaded, the light's entrance still plays, the wipe is kept
+    for (const size of ['desk', 'phone']) {
+      P = await go(size, 'BEAD');
+      await ticks(P, 25); a = await look(P);
+      await stroke(P, 'across', size === 'phone' ? 'touch' : 'mouse'); await ticks(P, 8); b = await look(P);
+      say(P.r.started && P.r.plan && !/BEAD|WIPE/.test(a.d) && /MERGE/.test(a.d) && a.frames === 25 && a.heard === 6 && /MERGE WIPE/.test(b.d) && b.map && b.map.wiped > 0, size + ', every program with the beading fails: started on ' + a.d + ' (every drop there from the first picture), the light\'s entrance planned, and the wipe works (' + b.d + ', ' + (b.map ? b.map.wiped : 0) + ' texels); asked: ' + b.asks.join(', '));
+      await done(P, 'fallback');
+    }
+    // every program with the pairs in it: the hero runs without them
+    P = await go('desk', 'MERGE');
+    await ticks(P, 25); a = await look(P);
+    await stroke(P, 'across'); await ticks(P, 8); b = await look(P);
+    say(P.r.started && a.d === 'FLOW' && a.frames === 25 && b.d === 'FLOW WIPE', 'desk, every program with the pairs fails: started on ' + a.d + ', then ' + b.d + ' under a stroke; asked: ' + b.asks.join(', '));
+    await done(P, 'fallback');
+    // nothing can be built: start() throws, as it always has, and leaves nothing behind
+    P = await go('desk', 'FLOW');
+    a = await look(P);
+    say(!!P.r.threw && !P.r.started && a.heard === 0 && a.canvas === 0, 'desk, every program fails: start() throws (' + P.r.threw + '), with ' + a.heard + ' listeners left on the hero\'s section and ' + a.canvas + ' on its canvas; asked: ' + a.asks.join(', '));
+    await P.ctx.close();
+    // and with nothing made to fail, nothing is given up
+    P = await go('desk', null);
+    await ticks(P, 5); a = await look(P);
+    say(P.r.started && P.r.plan && a.d === 'FLOW MERGE BEAD WIPE' && a.asks.length === 1 && a.heard === 6 && a.canvas === 2, 'desk, nothing failing: one program asked for (' + a.asks.join(', ') + '), ' + a.heard + ' listeners on the section, ' + a.canvas + ' on the canvas');
+    await done(P, 'fallback');
   });
 
   await run('fingers', async () => {
@@ -1322,7 +1430,7 @@ async function tour() {
 
   const s0 = await state();
   console.log(tag + ': Home, ' + o.size + ' ' + P.vw + 'x' + P.vh + ', ' + o.theme + ', ' + scene + ', canvas ' + s0.canvas + ', program ' + s0.defs);
-  say(/BEAD/.test(s0.defs) && !/WIPE/.test(s0.defs), 'a first visit starts with the beading\'s program');
+  say(/BEAD/.test(s0.defs) && /WIPE/.test(s0.defs) === !phone, 'a first visit starts with the beading\'s program' + (phone ? ' (a phone: without the wipe)' : ' (a desk: with the wipe in it, ahead of the cursor)'));
 
   if (E.LEAVE) {
     // another page in the middle of the intro, Home again 4 s later: the beading goes on from where it was left
